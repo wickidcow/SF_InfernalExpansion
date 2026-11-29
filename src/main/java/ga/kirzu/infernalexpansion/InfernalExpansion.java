@@ -12,7 +12,7 @@ public class InfernalExpansion extends JavaPlugin implements SlimefunAddon {
 
     @Override
     public void onEnable() {
-        getLogger().info("Forged in the Nether! | Original InfernalExpansion by Kiirzu | Maintained by wickidcow");
+        getLogger().info("✦ 🔥 Loading InfernalExpansion... ✦ | Original InfernalExpansion by Kiirzu | Maintained by wickidcow");
         getLogger().info("Report issues: " + getBugTrackerURL());
         instance = this;
         config = new Config(this);
