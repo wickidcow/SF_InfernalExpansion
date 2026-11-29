@@ -12,6 +12,7 @@ public class InfernalExpansion extends JavaPlugin implements SlimefunAddon {
 
     @Override
     public void onEnable() {
+        getLogger().info("Maintained by wickidcow | Report issues: " + getBugTrackerURL());
         instance = this;
         config = new Config(this);
 
