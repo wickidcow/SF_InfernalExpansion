@@ -40,23 +40,26 @@ jobs:
           "$maven_bin/mvn" --version | grep -F "Apache Maven ${version}"
           printf '%s\n' "$maven_bin" >> "$GITHUB_PATH"
 
-      - name: Install verified Slimefun Legacy 4.1.81 as a provided build dependency
+      - name: Install verified Slimefun Legacy 4.1.82 as a provided build dependency
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p .ci-deps
           curl --fail --location --retry 3 --silent --show-error \
-            "https://github.com/wickidcow/Slimefun-Legacy/releases/download/v4.1.81/Slimefun-Legacy4.1.81.jar" \
-            --output ".ci-deps/Slimefun-Legacy4.1.81.jar"
-          echo "9d0e436658cb426ecf3468ab55f698fb7e41e23c46e26f9153ffe19a7fa901d1  .ci-deps/Slimefun-Legacy4.1.81.jar" | sha256sum --check
+            "https://github.com/wickidcow/Slimefun-Legacy/releases/download/v4.1.82/Slimefun-Legacy4.1.82.jar" \
+            --output ".ci-deps/Slimefun-Legacy4.1.82.jar"
+          echo "f77e4ee407881165406a1fd9a9da112dea3f79f32a499bbc4873d0fed0dd9522  .ci-deps/Slimefun-Legacy4.1.82.jar" | sha256sum --check
           mvn --batch-mode --no-transfer-progress \
             org.apache.maven.plugins:maven-install-plugin:3.1.4:install-file \
-            -Dfile=.ci-deps/Slimefun-Legacy4.1.81.jar \
+            -Dfile=.ci-deps/Slimefun-Legacy4.1.82.jar \
             -DgroupId=com.github.wickidcow \
             -DartifactId=Slimefun-Legacy \
-            -Dversion=4.1.81 \
+            -Dversion=4.1.82 \
             -Dpackaging=jar \
             -DgeneratePom=true
+
+      - name: Verify stable Paper 26.3 compilation
+        run: mvn --batch-mode --no-transfer-progress -Dpaper.version=26.3.build.270-stable clean verify
 
       - name: Compile Java 21 distributable against Paper 1.21.11
         run: mvn --batch-mode --no-transfer-progress clean verify
@@ -65,7 +68,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          JAR="target/SF_InfernalExpansion1.1.0.jar"
+          JAR="target/SF_InfernalExpansion1.1.1.jar"
           test -s "$JAR"
           jar tf "$JAR" | grep -qx "plugin.yml"
           jar tf "$JAR" | grep -qx "ga/kirzu/infernalexpansion/InfernalExpansion.class"
@@ -80,8 +83,8 @@ jobs:
       - name: Upload raw build JAR for testing
         uses: actions/upload-artifact@v4
         with:
-          name: SF_InfernalExpansion-1.1.0
-          path: target/SF_InfernalExpansion1.1.0.jar
+          name: SF_InfernalExpansion-1.1.1
+          path: target/SF_InfernalExpansion1.1.1.jar
           if-no-files-found: error
 
 
@@ -100,7 +103,7 @@ jobs:
       - name: Download compiled addon
         uses: actions/download-artifact@v4
         with:
-          name: SF_InfernalExpansion-1.1.0
+          name: SF_InfernalExpansion-1.1.1
           path: runtime/plugins
 
       - name: Download verified Slimefun Legacy release
@@ -108,9 +111,9 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --location --retry 3 --silent --show-error \
-            "https://github.com/wickidcow/Slimefun-Legacy/releases/download/v4.1.81/Slimefun-Legacy4.1.81.jar" \
-            --output "runtime/plugins/Slimefun-Legacy4.1.81.jar"
-          echo "9d0e436658cb426ecf3468ab55f698fb7e41e23c46e26f9153ffe19a7fa901d1  runtime/plugins/Slimefun-Legacy4.1.81.jar" | sha256sum --check
+            "https://github.com/wickidcow/Slimefun-Legacy/releases/download/v4.1.82/Slimefun-Legacy4.1.82.jar" \
+            --output "runtime/plugins/Slimefun-Legacy4.1.82.jar"
+          echo "f77e4ee407881165406a1fd9a9da112dea3f79f32a499bbc4873d0fed0dd9522  runtime/plugins/Slimefun-Legacy4.1.82.jar" | sha256sum --check
 
       - name: Download Paper 26.3 stable server
         shell: bash
@@ -137,7 +140,7 @@ jobs:
               content = resp.read()
           expected = ((download.get("checksums") or {}).get("sha256") or "").lower()
           actual = hashlib.sha256(content).hexdigest()
-          if expected and actual != expected:
+          if not expected or actual != expected:
               raise SystemExit("Paper server download checksum mismatch")
           Path("runtime/paper.jar").write_bytes(content)
           print(f"Paper 26.3 build {build['id']} verified (SHA-256 {actual})")
