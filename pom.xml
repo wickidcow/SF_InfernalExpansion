@@ -6,7 +6,7 @@
 
     <groupId>com.github.wickidcow</groupId>
     <artifactId>SF_InfernalExpansion</artifactId>
-    <version>1.1.0</version>
+    <version>1.1.1</version>
     <name>SF Infernal Expansion</name>
     <description>Nether-themed Slimefun Legacy addon maintained by wickidcow</description>
     <url>https://github.com/wickidcow/SF_InfernalExpansion</url>
@@ -15,7 +15,7 @@
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <paper.version>1.21.11-R0.1-SNAPSHOT</paper.version>
-        <slimefun.legacy.version>4.1.81</slimefun.legacy.version>
+        <slimefun.legacy.version>4.1.82</slimefun.legacy.version>
     </properties>
 
     <repositories>
@@ -36,7 +36,7 @@
             <version>${paper.version}</version>
             <scope>provided</scope>
         </dependency>
-        <!-- Installed locally in CI from the verified Slimefun Legacy v4.1.81 release JAR. -->
+        <!-- Installed locally in CI from the verified Slimefun Legacy v4.1.82 release JAR. -->
         <dependency>
             <groupId>com.github.wickidcow</groupId>
             <artifactId>Slimefun-Legacy</artifactId>
