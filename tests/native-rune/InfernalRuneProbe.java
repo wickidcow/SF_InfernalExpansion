@@ -52,11 +52,24 @@ public final class InfernalRuneProbe extends JavaPlugin {
             boots.setGravity(false);
             source.setPickupDelay(Integer.MAX_VALUE);
             boots.setPickupDelay(123);
+            source.setVelocity(new org.bukkit.util.Vector());
+            boots.setVelocity(new org.bukkit.util.Vector());
+            Bukkit.getScheduler().runTaskLater(this, () -> verifyFirst(source, boots, original, runes, at, key), 2);
+        } catch (Throwable failure) {
+            fail(failure);
+        }
+        return true;
+    }
+
+    private void verifyFirst(Item source, Item boots, ItemStack original, ItemStack runes, Location at, NamespacedKey key) {
+        try {
             var uuid = boots.getUniqueId();
+            int pickupDelay = boots.getPickupDelay();
+            logPreconditions(source, boots);
             require(ThermalWalkRune.apply(source, boots), "rune application declined");
             ItemStack output = boots.getItemStack();
             require(source.isValid() && source.getItemStack().getAmount() == 2, "did not consume exactly one rune");
-            require(boots.isValid() && boots.getUniqueId().equals(uuid) && boots.getPickupDelay() == 123, "boot entity changed");
+            require(boots.isValid() && boots.getUniqueId().equals(uuid) && boots.getPickupDelay() == pickupDelay, "boot entity changed");
             require(output.getAmount() == 1 && InfernalUtils.hasThermalWalk(output), "output not enchanted");
             require(output.getItemMeta().getPersistentDataContainer().get(key, PersistentDataType.INTEGER) == 12345,
                     "unrelated typed PDC lost");
@@ -69,18 +82,40 @@ public final class InfernalRuneProbe extends JavaPlugin {
 
             ItemStack one = runes.clone();
             one.setAmount(1);
-            Item last = world.dropItem(at, one);
-            Item second = world.dropItem(at.clone().add(0.5, 0, 0), original.clone());
+            Item last = at.getWorld().dropItem(at, one);
+            Item second = at.getWorld().dropItem(at.clone().add(0.5, 0, 0), original.clone());
+            last.setGravity(false);
+            second.setGravity(false);
+            last.setVelocity(new org.bukkit.util.Vector());
+            second.setVelocity(new org.bukkit.util.Vector());
+            Bukkit.getScheduler().runTaskLater(this, () -> verifyLast(last, second), 2);
+        } catch (Throwable failure) { fail(failure); }
+    }
+
+    private void verifyLast(Item last, Item second) {
+        try {
+            logPreconditions(last, second);
             require(ThermalWalkRune.apply(last, second), "last rune application failed");
             require(!last.isValid() && second.isValid() && InfernalUtils.hasThermalWalk(second.getItemStack()),
                     "last rune conservation failed");
             second.remove();
             receipt("PASS", "eight registered IDs; one rune consumed per boot; repeat declined; PDC/lore and entity preserved; native byte roundtrip");
-        } catch (Throwable failure) {
-            getLogger().log(java.util.logging.Level.SEVERE, "Native Infernal probe failed", failure);
-            receipt("FAIL", failure.toString());
-        }
-        return true;
+        } catch (Throwable failure) { fail(failure); }
+    }
+
+    private void logPreconditions(Item source, Item boots) {
+        var id = SlimefunItem.getByItem(source.getItemStack());
+        getLogger().info("INFERNAL_RUNE_PRECONDITIONS sourceValid=" + source.isValid()
+            + " bootsValid=" + boots.isValid() + " sourceOwned=" + Bukkit.isOwnedByCurrentRegion(source)
+            + " bootsOwned=" + Bukkit.isOwnedByCurrentRegion(boots) + " sameWorld=" + source.getWorld().equals(boots.getWorld())
+            + " distanceSquared=" + source.getLocation().distanceSquared(boots.getLocation())
+            + " sourceAmount=" + source.getItemStack().getAmount() + " sourceId=" + (id == null ? "null" : id.getId())
+            + " bootsAmount=" + boots.getItemStack().getAmount() + " validBoots=" + InfernalUtils.validBoots(boots.getItemStack()));
+    }
+
+    private void fail(Throwable failure) {
+        getLogger().log(java.util.logging.Level.SEVERE, "Native Infernal probe failed", failure);
+        receipt("FAIL", failure.toString());
     }
 
     private static void require(boolean condition, String message) {
