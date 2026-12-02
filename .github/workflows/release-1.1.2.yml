@@ -1,0 +1,88 @@
+name: Publish verified SF Infernal Expansion 1.1.2
+
+on:
+  workflow_run:
+    workflows: ["Build SF Infernal Expansion"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: infernal-expansion-1.1.2-publication
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate exact successful main source and native evidence
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" = "$SOURCE_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" > jobs.json
+          jq -e '([.jobs[] | select(.name == "build" and .conclusion == "success")] | length == 1) and ([.jobs[] | select(.name == "Paper 26.3 startup smoke" and .conclusion == "success")] | length == 1) and ([.jobs[] | select(.conclusion != "success")] | length == 0)' jobs.json >/dev/null
+          if gh release view v1.1.2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Immutable v1.1.2 already exists; no mutation."
+            echo "SKIP_RELEASE=true" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          git init -q verified-source
+          git -C verified-source remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git -C verified-source fetch -q --depth 1 origin "$SOURCE_SHA"
+          git -C verified-source checkout -q --detach "$SOURCE_SHA"
+          grep -Fq '<version>1.1.2</version>' verified-source/pom.xml
+          grep -Fq '<maven.compiler.release>21</maven.compiler.release>' verified-source/pom.xml
+          mkdir -p dist evidence
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name SF_InfernalExpansion-1.1.2 --dir dist
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name infernal-native-rune-evidence --dir evidence
+          test -s dist/SF_InfernalExpansion1.1.2.jar
+          grep -Fxq 'eight registered IDs; one rune consumed per boot; repeat declined; PDC/lore and entity preserved; native byte roundtrip' evidence/PASS.txt
+          test "$(grep -c INFERNAL_RUNE_PASS evidence/native.log)" = 1
+          ! grep -q INFERNAL_RUNE_FAIL evidence/native.log
+          expected="$(awk '$2 == "SF_InfernalExpansion1.1.2.jar" {print $1}' evidence/SHA256SUMS)"
+          test "${#expected}" = 64
+          printf '%s  %s\n' "$expected" dist/SF_InfernalExpansion1.1.2.jar | sha256sum --check
+          unzip -p dist/SF_InfernalExpansion1.1.2.jar plugin.yml | grep -Fxq 'version: 1.1.2'
+          javap -verbose -classpath dist/SF_InfernalExpansion1.1.2.jar ga.kirzu.infernalexpansion.InfernalExpansion | grep -Fq 'major version: 65'
+          echo "Validated exact-source JAR SHA-256 $expected" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish new immutable Paper compatibility release
+        if: env.SKIP_RELEASE != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<'NOTES'
+          ## InfernalExpansion 1.1.2
+
+          - Thermal Walk consumes exactly one rune per eligible boot.
+          - Preserves dropped boot identity, metadata, typed PDC and existing lore.
+          - Prevents repeated rune consumption on already enchanted boots.
+          - Verifies all eight item registrations, native rune conservation and serialized item roundtrip.
+          - Java 21 bytecode; Paper 1.21.11 and 26.3 compilation; native Paper 26.3 verification with Slimefun Legacy 4.1.82.
+          - Original item IDs, recipes, and Kiirzu attribution retained.
+
+          Scope: Paper compatibility update. Native rune verification does not establish full gameplay coverage or Folia/Leaf support. Test before upgrading production servers.
+          NOTES
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" = "$SOURCE_SHA"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.1.2" >/dev/null 2>&1; then exit 1; fi
+          gh release create v1.1.2 dist/SF_InfernalExpansion1.1.2.jar --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title 'SF Infernal Expansion 1.1.2' --notes-file release-notes.md
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.1.2" --jq '.object.sha')" = "$SOURCE_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v1.1.2" > release.json
+          digest="sha256:$(sha256sum dist/SF_InfernalExpansion1.1.2.jar | awk '{print $1}')"
+          jq -e --arg digest "$digest" '.draft == false and .prerelease == false and (.assets | length == 1) and (.assets[0].name == "SF_InfernalExpansion1.1.2.jar") and (.assets[0].digest == $digest)' release.json >/dev/null
+          mkdir -p redownload
+          gh release download v1.1.2 --repo "$GITHUB_REPOSITORY" --pattern SF_InfernalExpansion1.1.2.jar --dir redownload
+          cmp dist/SF_InfernalExpansion1.1.2.jar redownload/SF_InfernalExpansion1.1.2.jar
+          echo "Published and independently verified immutable v1.1.2 release." >> "$GITHUB_STEP_SUMMARY"
