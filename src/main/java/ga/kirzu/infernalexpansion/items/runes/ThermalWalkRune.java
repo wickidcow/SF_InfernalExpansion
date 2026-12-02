@@ -2,6 +2,9 @@ package ga.kirzu.infernalexpansion.items.runes;
 
 import ga.kirzu.infernalexpansion.InfernalUtils;
 import io.github.thebusybiscuit.slimefun4.api.items.ItemGroup;
+import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
+import ga.kirzu.infernalexpansion.InfernalItems;
+import org.bukkit.Bukkit;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItemStack;
 import io.github.thebusybiscuit.slimefun4.api.recipes.RecipeType;
 import io.github.thebusybiscuit.slimefun4.core.handlers.ItemDropHandler;
@@ -64,16 +67,9 @@ public class ThermalWalkRune extends SimpleSlimefunItem<ItemDropHandler> {
                 loc.getWorld().strikeLightningEffect(loc);
 
                 Slimefun.runSync(() -> {
-                    if (rune.isValid() && item.isValid() && itemStack.getAmount() == 1) {
+                    if (apply(rune, item)) {
                         loc.getWorld().playSound(loc, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1, 1);
                         loc.getWorld().playEffect(loc, Effect.MOBSPAWNER_FLAMES, 1);
-
-                        rune.remove();
-                        item.remove();
-
-                        InfernalUtils.setThermalWalk(itemStack, true);
-                        loc.getWorld().dropItemNaturally(loc, itemStack);
-
                         InfernalUtils.sendMessage(player, "thermal-walk-rune.success");
                     } else {
                         InfernalUtils.sendMessage(player, "thermal-walk-rune.fail");
@@ -81,5 +77,39 @@ public class ThermalWalkRune extends SimpleSlimefunItem<ItemDropHandler> {
                 }, 10L);
             }
         }
+    }
+
+    /**
+     * Re-read both live entities at commit time, consume exactly one rune and
+     * keep the boot entity (including its pickup delay, owner and other state).
+     * The existing Paper main-thread callback owns both entities.
+     */
+    public static boolean apply(Item rune, Item boots) {
+        if (rune == boots || !Bukkit.isOwnedByCurrentRegion(rune) || !Bukkit.isOwnedByCurrentRegion(boots)
+                || !rune.isValid() || !boots.isValid() || !rune.getWorld().equals(boots.getWorld())) return false;
+        Location origin = rune.getLocation();
+        Location target = boots.getLocation();
+        if (Math.abs(origin.getX() - target.getX()) > RANGE || Math.abs(origin.getY() - target.getY()) > RANGE
+                || Math.abs(origin.getZ() - target.getZ()) > RANGE) return false;
+        ItemStack source = rune.getItemStack();
+        SlimefunItem registered = SlimefunItem.getByItem(source);
+        ItemStack original = boots.getItemStack();
+        if (source.getAmount() < 1 || registered == null
+                || !InfernalItems.THERMAL_WALK_RUNE.getItemId().equals(registered.getId())
+                || original.getAmount() != 1 || !InfernalUtils.validBoots(original)) return false;
+
+        ItemStack enchanted = original.clone();
+        InfernalUtils.setThermalWalk(enchanted, true);
+        ItemStack remainder = source.clone();
+        remainder.setAmount(source.getAmount() - 1);
+        boots.setItemStack(enchanted);
+        try {
+            if (remainder.getAmount() == 0) rune.remove();
+            else rune.setItemStack(remainder);
+        } catch (RuntimeException | Error failure) {
+            boots.setItemStack(original);
+            throw failure;
+        }
+        return true;
     }
 }
