@@ -37,6 +37,37 @@ public final class InfernalRuneProbe extends JavaPlugin {
             World world = Bukkit.getWorld("infernal-rune-probe");
             require(world != null, "test world missing");
             Location at = new Location(world, 8.5, 80, 8.5);
+            // A headless Paper server need not keep the spawn chunk entity-ticking.
+            // Load it explicitly and keep a plugin ticket before spawning either item.
+            world.getChunkAtAsync(at.getBlockX() >> 4, at.getBlockZ() >> 4, true)
+                .whenComplete((chunk, failure) -> Bukkit.getScheduler().runTask(this, () -> {
+                    try {
+                        if (failure != null) throw new IllegalStateException("fixture chunk load failed", failure);
+                        chunk.addPluginChunkTicket(this);
+                        awaitChunk(at, 0);
+                    } catch (Throwable error) { fail(error); }
+                }));
+        } catch (Throwable failure) {
+            fail(failure);
+        }
+        return true;
+    }
+
+    private void awaitChunk(Location at, int attempt) {
+        try {
+            require(at.getWorld().isChunkLoaded(at.getBlockX() >> 4, at.getBlockZ() >> 4), "fixture chunk unloaded");
+            if (!at.getChunk().isEntitiesLoaded()) {
+                require(attempt < 40, "fixture entities not loaded");
+                Bukkit.getScheduler().runTaskLater(this, () -> awaitChunk(at, attempt + 1), 5);
+                return;
+            }
+            spawnFirst(at);
+        } catch (Throwable failure) { fail(failure); }
+    }
+
+    private void spawnFirst(Location at) {
+        try {
+            World world = at.getWorld();
             ItemStack runes = SlimefunItem.getById("ANCIENT_RUNE_THERMAL_WALK").getItem().clone();
             runes.setAmount(3);
             ItemStack original = new ItemStack(Material.DIAMOND_BOOTS);
@@ -54,11 +85,21 @@ public final class InfernalRuneProbe extends JavaPlugin {
             boots.setPickupDelay(123);
             source.setVelocity(new org.bukkit.util.Vector());
             boots.setVelocity(new org.bukkit.util.Vector());
-            Bukkit.getScheduler().runTaskLater(this, () -> verifyFirst(source, boots, original, runes, at, key), 2);
-        } catch (Throwable failure) {
-            fail(failure);
-        }
-        return true;
+            awaitEntities(source, boots, () -> verifyFirst(source, boots, original, runes, at, key), 0);
+        } catch (Throwable failure) { fail(failure); }
+    }
+
+    private void awaitEntities(Item source, Item boots, Runnable verify, int attempt) {
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            try {
+                if (!source.isValid() || !boots.isValid()) {
+                    require(attempt < 40, "spawned fixture items never became valid");
+                    awaitEntities(source, boots, verify, attempt + 1);
+                    return;
+                }
+                verify.run();
+            } catch (Throwable failure) { fail(failure); }
+        }, 5);
     }
 
     private void verifyFirst(Item source, Item boots, ItemStack original, ItemStack runes, Location at, NamespacedKey key) {
@@ -88,7 +129,7 @@ public final class InfernalRuneProbe extends JavaPlugin {
             second.setGravity(false);
             last.setVelocity(new org.bukkit.util.Vector());
             second.setVelocity(new org.bukkit.util.Vector());
-            Bukkit.getScheduler().runTaskLater(this, () -> verifyLast(last, second), 2);
+            awaitEntities(last, second, () -> verifyLast(last, second), 0);
         } catch (Throwable failure) { fail(failure); }
     }
 
