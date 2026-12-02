@@ -12,7 +12,8 @@ permissions:
 
 jobs:
   release:
-    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository }}
+    # Historical 1.1.1 is immutable; a distinct verified 1.1.2 publisher is separate.
+    if: false
     runs-on: ubuntu-latest
     steps:
       - name: Check version and source on exact successful main commit

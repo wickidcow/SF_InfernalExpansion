@@ -68,7 +68,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          JAR="target/SF_InfernalExpansion1.1.1.jar"
+          JAR="target/SF_InfernalExpansion1.1.2.jar"
           test -s "$JAR"
           jar tf "$JAR" | grep -qx "plugin.yml"
           jar tf "$JAR" | grep -qx "ga/kirzu/infernalexpansion/InfernalExpansion.class"
@@ -83,8 +83,8 @@ jobs:
       - name: Upload raw build JAR for testing
         uses: actions/upload-artifact@v4
         with:
-          name: SF_InfernalExpansion-1.1.1
-          path: target/SF_InfernalExpansion1.1.1.jar
+          name: SF_InfernalExpansion-1.1.2
+          path: target/SF_InfernalExpansion1.1.2.jar
           if-no-files-found: error
 
 
@@ -92,8 +92,12 @@ jobs:
     name: Paper 26.3 startup smoke
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 25
     steps:
+      - name: Check out exact addon source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Set up Java 25
         uses: actions/setup-java@v4
         with:
@@ -103,7 +107,7 @@ jobs:
       - name: Download compiled addon
         uses: actions/download-artifact@v4
         with:
-          name: SF_InfernalExpansion-1.1.1
+          name: SF_InfernalExpansion-1.1.2
           path: runtime/plugins
 
       - name: Download verified Slimefun Legacy release
@@ -197,6 +201,20 @@ jobs:
           fi
           echo "PASS: Paper server reached Done and InfernalExpansion logged Addon enabled."
           grep -E 'Slimefun|InfernalExpansion|Done \(' server-console.log | tail -n 50
+
+      - name: Native rune conservation and registration verification
+        run: python3 tests/native-rune/run_probe.py runtime/paper.jar runtime/plugins/Slimefun-Legacy4.1.82.jar runtime/plugins/SF_InfernalExpansion1.1.2.jar native-rune-evidence
+
+      - name: Upload native rune evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: infernal-native-rune-evidence
+          path: |
+            native-rune-evidence/*.log
+            native-rune-evidence/PASS.txt
+            native-rune-evidence/SHA256SUMS
+          if-no-files-found: warn
 
       - name: Upload Paper server log
         if: always()

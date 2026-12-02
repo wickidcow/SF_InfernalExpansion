@@ -1,0 +1,8 @@
+name: InfernalRuneProbe
+main: ga.kirzu.validation.InfernalRuneProbe
+version: 1.0
+api-version: '1.21'
+depend: [Slimefun, InfernalExpansion]
+commands:
+  infernalruneprobe:
+    description: Disposable native rune test
